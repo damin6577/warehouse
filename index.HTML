@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>토끼의 가을 산책 타이머</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js 로드 (아기들이 좋아하는 오르골/실로폰 멜로디 생성용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- 구글 폰트: 귀엽고 둥글둥글한 Jua 및 Gaegu 폰트 -->
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Jua&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 토끼 귀 흔들리는 애니메이션 */
+        @keyframes earWiggleLeft {
+            0%, 100% { transform: rotate(-12deg); }
+            50% { transform: rotate(-18deg); }
+        }
+        @keyframes earWiggleRight {
+            0%, 100% { transform: rotate(12deg); }
+            50% { transform: rotate(18deg); }
+        }
+        .ear-left {
+            transform-origin: bottom center;
+            animation: earWiggleLeft 3s ease-in-out infinite;
+        }
+        .ear-right {
+            transform-origin: bottom center;
+            animation: earWiggleRight 3s ease-in-out infinite 0.5s;
+        }
+
+        /* 타이머 작동 중 통통 튀는 애니메이션 */
+        @keyframes gentleBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .is-running .bunny-body {
+            animation: gentleBounce 1.2s ease-in-out infinite;
+        }
+
+        /* 타이머 종료 시 신나게 점프하는 애니메이션 */
+        @keyframes happyJump {
+            0%, 100% { transform: translateY(0) scale(1); }
+            30% { transform: translateY(-25px) scale(1.05, 0.95); }
+            60% { transform: translateY(0) scale(0.95, 1.05); }
+        }
+        .is-finished .bunny-body {
+            animation: happyJump 0.7s ease-in-out infinite;
+        }
+
+        /* 떨어지는 가을 낙엽 애니메이션 */
+        @keyframes fallingLeaf {
+            0% {
+                transform: translateY(-10vh) translateX(0) rotate(0deg);
+                opacity: 0;
+            }
+            10% { opacity: 0.9; }
+            90% { opacity: 0.9; }
+            100% {
+                transform: translateY(110vh) translateX(40px) rotate(360deg);
+                opacity: 0;
+            }
+        }
+        .leaf {
+            position: fixed;
+            top: -50px;
+            pointer-events: none;
+            z-index: 1;
+            animation: fallingLeaf linear infinite;
+        }
+
+        /* 폭신폭신한 3D 버튼 효과 */
+        .bubble-btn {
+            transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 6px 0 #f472b6, 0 10px 15px rgba(244, 114, 182, 0.3);
+        }
+        .bubble-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #f472b6, 0 4px 6px rgba(244, 114, 182, 0.3);
+        }
+
+        .bubble-btn-white {
+            transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 5px 0 #fbcfe8, 0 8px 12px rgba(244, 114, 182, 0.2);
+        }
+        .bubble-btn-white:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #fbcfe8, 0 3px 5px rgba(244, 114, 182, 0.2);
+        }
+
+        /* 원형 프로그레스 바 부드러운 전환 */
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.35s linear;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center relative p-4 bg-amber-100">
+
+    <!-- 가을 풍경 배경 레이어 (첨부해주신 따뜻한 가을 공원 사진 분위기 구현) -->
+    <div id="bg-layer" class="fixed inset-0 z-0 overflow-hidden">
+        <!-- 업로드된 이미지가 있을 경우를 대비한 배경 및 따뜻한 가을빛 일러스트 SVG -->
+        <svg class="w-full h-full object-cover" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <!-- 따뜻한 가을 하늘 그라데이션 -->
+                <linearGradient id="skyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#93c5fd" />
+                    <stop offset="45%" stop-color="#fde68a" />
+                    <stop offset="100%" stop-color="#fffbeb" />
+                </linearGradient>
+                <!-- 눈부신 오른쪽 상단 햇살 -->
+                <radialGradient id="sunGlow" cx="90%" cy="10%" r="65%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                    <stop offset="35%" stop-color="#fef08a" stop-opacity="0.6" />
+                    <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
+                </radialGradient>
+                <!-- 주황빛 단풍나무 그라데이션 -->
+                <radialGradient id="treeOrange" cx="50%" cy="40%" r="55%">
+                    <stop offset="0%" stop-color="#fb923c" />
+                    <stop offset="70%" stop-color="#ea580c" />
+                    <stop offset="100%" stop-color="#c2410c" />
+                </radialGradient>
+                <radialGradient id="treeYellow" cx="50%" cy="40%" r="55%">
+                    <stop offset="0%" stop-color="#facc15" />
+                    <stop offset="75%" stop-color="#f59e0b" />
+                    <stop offset="100%" stop-color="#d97706" />
+                </radialGradient>
+                <!-- 가을 잔디밭 그라데이션 -->
+                <linearGradient id="grassGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#fde047" />
+                    <stop offset="50%" stop-color="#eab308" />
+                    <stop offset="100%" stop-color="#84cc16" />
+                </linearGradient>
+            </defs>
+
+            <!-- 하늘 -->
+            <rect width="1200" height="800" fill="url(#skyGrad)" />
+
+            <!-- 풍성한 가을 단풍나무 숲 -->
+            <circle cx="150" cy="250" r="240" fill="url(#treeOrange)" opacity="0.9" />
+            <circle cx="480" cy="210" r="290" fill="url(#treeOrange)" />
+            <circle cx="820" cy="240" r="250" fill="url(#treeYellow)" opacity="0.95" />
+            <circle cx="1080" cy="280" r="220" fill="url(#treeYellow)" opacity="0.85" />
+            
+            <!-- 나무 기둥들 -->
+            <rect x="460" y="320" width="35" height="180" rx="10" fill="#78350f" />
+            <rect x="610" y="340" width="28" height="160" rx="8" fill="#78350f" />
+            <rect x="210" y="350" width="25" height="150" rx="8" fill="#92400e" />
+
+            <!-- 황금빛 잔디밭 -->
+            <path d="M0,480 Q600,450 1200,490 L1200,800 L0,800 Z" fill="url(#grassGrad)" />
+
+            <!-- 오른쪽으로 구불구불 이어지는 공원 산책로 -->
+            <path d="M920,495 Q1080,600 880,800 L420,800 Q820,620 890,495 Z" fill="#d6d3d1" opacity="0.85" />
+
+            <!-- 왼쪽 벤치 실루엣 (사진 속 벤치 오마주) -->
+            <g transform="translate(80, 510) scale(0.95)">
+                <!-- 벤치 다리 -->
+                <rect x="40" y="70" width="16" height="85" rx="6" fill="#f5f5f4" />
+                <rect x="260" y="60" width="16" height="75" rx="6" fill="#f5f5f4" />
+                <!-- 벤치 나무 판자 -->
+                <rect x="20" y="30" width="280" height="18" rx="6" fill="#78350f" transform="rotate(-3 160 40)" />
+                <rect x="20" y="55" width="280" height="18" rx="6" fill="#92400e" transform="rotate(-3 160 65)" />
+                <rect x="15" y="90" width="300" height="20" rx="6" fill="#78350f" transform="rotate(-3 160 100)" />
+            </g>
+
+            <!-- 오른쪽 상단 따뜻한 햇살 오버레이 -->
+            <rect width="1200" height="800" fill="url(#sunGlow)" />
+        </svg>
+    </div>
+
+    <!-- 떨어지는 가을 낙엽 컨테이너 -->
+    <div id="leaves-container"></div>
+
+    <!-- 메인 타이머 컨테이너 (흰색 & 분홍색 중심 디자인) -->
+    <main id="timer-app" class="relative z-10 w-full max-w-md flex flex-col items-center">
+        
+        <!-- 상단 인사말 배지 (흰색 바탕 + 분홍 테두리) -->
+        <div class="bg-white/95 backdrop-blur-sm border-4 border-pink-300 rounded-full px-6 py-2 mb-3 shadow-lg flex items-center gap-2">
+            <span class="text-2xl">🌸</span>
+            <h1 id="status-message" class="text-xl sm:text-2xl text-pink-500 tracking-wide">
+                토끼랑 시간 약속해요!
+            </h1>
+            <span class="text-2xl">🐰</span>
+        </div>
+
+        <!-- 아기 토끼 본체 (귀 + 얼굴 원형 타이머) -->
+        <div class="bunny-body relative flex flex-col items-center w-full mt-2">
+            
+            <!-- 토끼 귀 (흰색 겉귀 + 분홍색 속귀) -->
+            <div class="flex justify-center gap-12 sm:gap-16 -mb-8 z-0">
+                <!-- 왼쪽 귀 -->
+                <div class="ear-left w-16 sm:w-20 h-32 sm:h-36 bg-white rounded-full border-4 border-pink-300 shadow-md flex items-center justify-center pt-4">
+                    <div class="w-8 sm:w-10 h-22 sm:h-24 bg-pink-200 rounded-full"></div>
+                </div>
+                <!-- 오른쪽 귀 -->
+                <div class="ear-right w-16 sm:w-20 h-32 sm:h-36 bg-white rounded-full border-4 border-pink-300 shadow-md flex items-center justify-center pt-4">
+                    <div class="w-8 sm:w-10 h-22 sm:h-24 bg-pink-200 rounded-full"></div>
+                </div>
+            </div>
+
+            <!-- 토끼 얼굴 (메인 원형 카드 - 흰색 & 파스텔 핑크) -->
+            <div class="relative z-10 w-72 h-72 sm:w-80 sm:h-80 bg-white rounded-full border-8 border-pink-300 shadow-2xl flex flex-col items-center justify-center p-4">
+                
+                <!-- 아기들이 시간 흐름을 눈으로 보는 분홍색 원형 게이지 SVG -->
+                <svg class="absolute inset-0 w-full h-full p-2 pointer-events-none" viewBox="0 0 260 260">
+                    <!-- 연분홍 배경 트랙 -->
+                    <circle cx="130" cy="130" r="112" fill="none" stroke="#fce7f3" stroke-width="16" />
+                    <!-- 진분홍 남은 시간 게이지 -->
+                    <circle id="progress-ring"
+                            class="progress-ring-circle"
+                            cx="130" cy="130" r="112"
+                            fill="none"
+                            stroke="#f472b6"
+                            stroke-width="16"
+                            stroke-linecap="round"
+                            stroke-dasharray="703.7"
+                            stroke-dashoffset="0" />
+                </svg>
+
+                <!-- 귀여운 토끼 눈 & 코 & 발그레 볼 -->
+                <div class="relative z-20 flex flex-col items-center w-full mt-2">
+                    <!-- 눈과 볼 -->
+                    <div class="flex items-center justify-between w-40 sm:w-44 px-2 mb-1">
+                        <!-- 왼쪽 눈 & 볼 -->
+                        <div class="flex flex-col items-center">
+                            <div id="left-eye" class="w-4 h-4 sm:w-5 sm:h-5 bg-stone-700 rounded-full flex items-start justify-end p-0.5 transition-all">
+                                <div class="w-1.5 h-1.5 bg-white rounded-full"></div>
+                            </div>
+                            <div class="w-7 h-4 bg-pink-200/80 rounded-full mt-1"></div>
+                        </div>
+
+                        <!-- 분홍 하트 코 & 입 -->
+                        <div class="flex flex-col items-center mt-2">
+                            <div class="w-5 h-3.5 bg-pink-400 rounded-full"></div>
+                            <div class="text-pink-400 text-lg leading-none font-bold -mt-1">ω</div>
+                        </div>
+
+                        <!-- 오른쪽 눈 & 볼 -->
+                        <div class="flex flex-col items-center">
+                            <div id="right-eye" class="w-4 h-4 sm:w-5 sm:h-5 bg-stone-700 rounded-full flex items-start justify-end p-0.5 transition-all">
+                                <div class="w-1.5 h-1.5 bg-white rounded-full"></div>
+                            </div>
+                            <div class="w-7 h-4 bg-pink-200/80 rounded-full mt-1"></div>
+                        </div>
+                    </div>
+
+                    <!-- 크고 선명한 남은 시간 숫자 (분홍색) -->
+                    <div id="time-display" class="text-5xl sm:text-6xl font-bold text-pink-500 tracking-wider my-1 drop-shadow-sm">
+                        01:00
+                    </div>
+
+                    <!-- +/- 10초 미세 조절 작은 버튼 (흰색 & 연분홍) -->
+                    <div class="flex items-center gap-3 mt-1">
+                        <button onclick="adjustTime(-10)" aria-label="10초 빼기"
+                                class="w-9 h-9 rounded-full bg-pink-50 hover:bg-pink-100 border-2 border-pink-300 text-pink-500 font-bold text-lg flex items-center justify-center active:scale-90 transition">
+                            -10
+                        </button>
+                        <span class="text-xs text-pink-400 bg-pink-50 px-2.5 py-0.5 rounded-full border border-pink-200">
+                            초 조절
+                        </span>
+                        <button onclick="adjustTime(10)" aria-label="10초 더하기"
+                                class="w-9 h-9 rounded-full bg-pink-50 hover:bg-pink-100 border-2 border-pink-300 text-pink-500 font-bold text-lg flex items-center justify-center active:scale-90 transition">
+                            +10
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 아기들이 누르기 쉬운 그림 프리셋 버튼 영역 (흰색 & 분홍색 카드) -->
+        <div class="w-full bg-white/95 backdrop-blur-sm border-4 border-pink-200 rounded-3xl p-4 mt-5 shadow-xl">
+            <p class="text-center text-pink-400 text-sm mb-2.5">원하는 시간 그림을 눌러보세요!</p>
+            <div class="grid grid-cols-5 gap-1.5 sm:gap-2">
+                <!-- 30초 (손 씻기) -->
+                <button onclick="setPreset(30, '뽀득뽀득 손 씻기 30초! 🧼')" 
+                        class="bubble-btn-white bg-white hover:bg-pink-50 border-2 border-pink-300 rounded-2xl py-2.5 px-0.5 flex flex-col items-center justify-center">
+                    <span class="text-xl sm:text-2xl mb-0.5">🧼</span>
+                    <span class="text-pink-600 text-sm sm:text-base leading-tight">30초</span>
+                    <span class="text-pink-400 text-[10px]">손씻어요</span>
+                </button>
+
+                <!-- 1분 (치카치카) -->
+                <button onclick="setPreset(60, '치카치카 1분! 🪥')" 
+                        class="bubble-btn-white bg-pink-50 hover:bg-pink-100 border-2 border-pink-300 rounded-2xl py-2.5 px-0.5 flex flex-col items-center justify-center">
+                    <span class="text-xl sm:text-2xl mb-0.5">🪥</span>
+                    <span class="text-pink-600 text-sm sm:text-base leading-tight">1분</span>
+                    <span class="text-pink-400 text-[10px]">양치해요</span>
+                </button>
+
+                <!-- 3분 (장난감 정리) -->
+                <button onclick="setPreset(180, '장난감 정리 3분! 🧸')" 
+                        class="bubble-btn-white bg-white hover:bg-pink-50 border-2 border-pink-300 rounded-2xl py-2.5 px-0.5 flex flex-col items-center justify-center">
+                    <span class="text-xl sm:text-2xl mb-0.5">🧸</span>
+                    <span class="text-pink-600 text-sm sm:text-base leading-tight">3분</span>
+                    <span class="text-pink-400 text-[10px]">정리해요</span>
+                </button>
+
+                <!-- 5분 (간식 시간) -->
+                <button onclick="setPreset(300, '맛있는 간식 5분! 🍓')" 
+                        class="bubble-btn-white bg-pink-50 hover:bg-pink-100 border-2 border-pink-300 rounded-2xl py-2.5 px-0.5 flex flex-col items-center justify-center">
+                    <span class="text-xl sm:text-2xl mb-0.5">🍓</span>
+                    <span class="text-pink-600 text-sm sm:text-base leading-tight">5분</span>
+                    <span class="text-pink-400 text-[10px]">간식시간</span>
+                </button>
+
+                <!-- 10분 (그림책 읽기) -->
+                <button onclick="setPreset(600, '재미있는 책 10분! 📖')" 
+                        class="bubble-btn-white bg-white hover:bg-pink-50 border-2 border-pink-300 rounded-2xl py-2.5 px-0.5 flex flex-col items-center justify-center">
+                    <span class="text-xl sm:text-2xl mb-0.5">📖</span>
+                    <span class="text-pink-600 text-sm sm:text-base leading-tight">10분</span>
+                    <span class="text-pink-400 text-[10px]">책읽어요</span>
+                </button>
+            </div>
+
+            <!-- 크고 폭신폭신한 시작 / 멈춤 / 다시하기 컨트롤 버튼 -->
+            <div class="flex items-center justify-center gap-3 mt-4">
+                <button id="start-btn" onclick="toggleTimer()" 
+                        class="bubble-btn flex-1 bg-pink-400 hover:bg-pink-500 text-white border-2 border-white rounded-full py-3.5 px-6 text-xl sm:text-2xl flex items-center justify-center gap-2">
+                    <span id="start-icon">▶️</span>
+                    <span id="start-text">시작하기</span>
+                </button>
+
+                <button onclick="resetTimer()" aria-label="처음으로"
+                        class="bubble-btn-white bg-white hover:bg-pink-50 text-pink-500 border-2 border-pink-300 rounded-full py-3.5 px-5 text-xl flex items-center justify-center gap-1">
+                    <span>🔄</span>
+                    <span class="hidden sm:inline">다시</span>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- 시간 종료 시 나타나는 귀여운 칭찬 팝업 (흰색 & 분홍색 모달) -->
+    <div id="celebration-modal" class="fixed inset-0 z-50 bg-pink-900/30 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white border-8 border-pink-300 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl transform transition-all scale-100">
+            <div class="text-6xl mb-3 animate-bounce">🎉🐰🌸</div>
+            <h2 class="text-3xl text-pink-500 mb-2">참 잘했어요!</h2>
+            <p class="text-pink-400 text-lg mb-6">토끼랑 약속한 시간이 모두 끝났어요!</p>
+            <button onclick="closeModalAndReset()" 
+                    class="bubble-btn w-full bg-pink-400 hover:bg-pink-500 text-white border-2 border-white rounded-full py-3.5 text-2xl">
+                네! 최고예요 💖
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 타이머 상태 변수
+        let totalSeconds = 60;      // 전체 설정 시간 (기본 1분)
+        let remainingSeconds = 60;  // 남은 시간
+        let timerInterval = null;   // 인터벌 ID
+        let isRunning = false;      // 실행 여부
+        let currentThemeTitle = "토끼랑 시간 약속해요!";
+
+        // DOM 요소 참조
+        const appContainer = document.getElementById('timer-app');
+        const timeDisplay = document.getElementById('time-display');
+        const statusMessage = document.getElementById('status-message');
+        const progressRing = document.getElementById('progress-ring');
+        const startBtn = document.getElementById('start-btn');
+        const startIcon = document.getElementById('start-icon');
+        const startText = document.getElementById('start-text');
+        const celebrationModal = document.getElementById('celebration-modal');
+        const leftEye = document.getElementById('left-eye');
+        const rightEye = document.getElementById('right-eye');
+
+        // 원형 게이지 둘레 계산 (반지름 112 -> 2 * PI * 112 ≈ 703.7)
+        const CIRCUMFERENCE = 2 * Math.PI * 112;
+        progressRing.style.strokeDasharray = `${CIRCUMFERENCE} ${CIRCUMFERENCE}`;
+
+        // Tone.js 신디사이저 설정 (부드러운 오르골 / 실로폰 음색)
+        let synth = null;
+        function initAudio() {
+            if (!synth) {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sine" },
+                    envelope: {
+                        attack: 0.02,
+                        decay: 0.3,
+                        sustain: 0.2,
+                        release: 0.8
+                    }
+                }).toDestination();
+                synth.volume.value = -4;
+            }
+            if (Tone.context.state !== 'running') {
+                Tone.start();
+            }
+        }
+
+        // 버튼 누를 때 귀여운 '뿅!' 효과음
+        function playPopSound(note = "C5") {
+            try {
+                initAudio();
+                synth.triggerAttackRelease(note, "16n");
+            } catch (e) {
+                console.log("Audio play skipped:", e);
+            }
+        }
+
+        // 타이머 완료 시 맑고 경쾌한 '뽀로롱~' 효과음 연주
+        function playPpororongSound() {
+            try {
+                initAudio();
+                const now = Tone.now();
+                // 뽀-로-롱~ 하고 올라가는 맑은 아르페지오 화음
+                const notes = [
+                    { note: "C5", time: 0,    dur: "16n" },
+                    { note: "E5", time: 0.08, dur: "16n" },
+                    { note: "G5", time: 0.16, dur: "16n" },
+                    { note: "C6", time: 0.24, dur: "8n"  },
+                    { note: "E6", time: 0.34, dur: "4n"  },
+                    // 여운을 주는 반짝임 음
+                    { note: "G6", time: 0.45, dur: "2n"  }
+                ];
+                notes.forEach(item => {
+                    synth.triggerAttackRelease(item.note, item.dur, now + item.time);
+                });
+            } catch (e) {
+                console.log("Sound play skipped:", e);
+            }
+        }
+
+        // 화면 시간 숫자 및 분홍색 게이지 업데이트
+        function updateDisplay() {
+            const mins = Math.floor(remainingSeconds / 60);
+            const secs = remainingSeconds % 60;
+            timeDisplay.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            // 게이지 비율 계산
+            const ratio = totalSeconds > 0 ? remainingSeconds / totalSeconds : 0;
+            const offset = CIRCUMFERENCE * (1 - ratio);
+            progressRing.style.strokeDashoffset = offset;
+        }
+
+        // 프리셋 시간 선택 (1분, 3분, 5분, 10분)
+        function setPreset(seconds, label) {
+            playPopSound("E5");
+            pauseTimer();
+            appContainer.classList.remove('is-finished');
+            totalSeconds = seconds;
+            remainingSeconds = seconds;
+            currentThemeTitle = label;
+            statusMessage.textContent = label;
+            updateDisplay();
+        }
+
+        // 10초 단위 미세 조절
+        function adjustTime(delta) {
+            playPopSound(delta > 0 ? "G5" : "D5");
+            if (isRunning) pauseTimer();
+            appContainer.classList.remove('is-finished');
+
+            let newTime = remainingSeconds + delta;
+            if (newTime < 10) newTime = 10;       // 최소 10초
+            if (newTime > 3600) newTime = 3600;   // 최대 60분
+
+            remainingSeconds = newTime;
+            totalSeconds = newTime;
+            statusMessage.textContent = "시간을 맞췄어요! 🐰";
+            updateDisplay();
+        }
+
+        // 타이머 시작 / 일시정지 토글
+        function toggleTimer() {
+            if (isRunning) {
+                playPopSound("C5");
+                pauseTimer();
+                statusMessage.textContent = "잠깐 멈췄어요! ⏸️";
+            } else {
+                playPopSound("G5");
+                startTimer();
+            }
+        }
+
+        // 타이머 시작
+        function startTimer() {
+            if (remainingSeconds <= 0) {
+                remainingSeconds = totalSeconds;
+            }
+            isRunning = true;
+            appContainer.classList.add('is-running');
+            appContainer.classList.remove('is-finished');
+
+            // 버튼 UI 변경 (일시정지 모양)
+            startIcon.textContent = "⏸️";
+            startText.textContent = "잠깐 멈춤";
+            startBtn.classList.remove('bg-pink-400', 'hover:bg-pink-500');
+            startBtn.classList.add('bg-pink-300', 'hover:bg-pink-400');
+            statusMessage.textContent = "째깍째깍 진행 중이에요! 🌸";
+
+            timerInterval = setInterval(() => {
+                if (remainingSeconds > 0) {
+                    remainingSeconds--;
+                    updateDisplay();
+                } else {
+                    finishTimer();
+                }
+            }, 1000);
+        }
+
+        // 타이머 일시정지
+        function pauseTimer() {
+            isRunning = false;
+            clearInterval(timerInterval);
+            appContainer.classList.remove('is-running');
+
+            startIcon.textContent = "▶️";
+            startText.textContent = "시작하기";
+            startBtn.classList.remove('bg-pink-300', 'hover:bg-pink-400');
+            startBtn.classList.add('bg-pink-400', 'hover:bg-pink-500');
+        }
+
+        // 타이머 리셋
+        function resetTimer() {
+            playPopSound("A4");
+            pauseTimer();
+            appContainer.classList.remove('is-finished');
+            remainingSeconds = totalSeconds;
+            statusMessage.textContent = currentThemeTitle;
+            updateDisplay();
+        }
+
+        // 타이머 종료 (00:00 도달)
+        function finishTimer() {
+            pauseTimer();
+            appContainer.classList.add('is-finished');
+            statusMessage.textContent = "약속 시간 완료! 참 잘했어요! 🎉";
+            playPpororongSound();
+
+            // 칭찬 모달 표시
+            celebrationModal.classList.remove('hidden');
+            celebrationModal.classList.add('flex');
+        }
+
+        // 칭찬 모달 닫고 초기화
+        function closeModalAndReset() {
+            playPopSound("C6");
+            celebrationModal.classList.add('hidden');
+            celebrationModal.classList.remove('flex');
+            resetTimer();
+        }
+
+        // 토끼 눈 깜빡임 애니메이션
+        setInterval(() => {
+            leftEye.style.transform = "scaleY(0.1)";
+            rightEye.style.transform = "scaleY(0.1)";
+            setTimeout(() => {
+                leftEye.style.transform = "scaleY(1)";
+                rightEye.style.transform = "scaleY(1)";
+            }, 180);
+        }, 4000);
+
+        // 가을 낙엽과 분홍 꽃잎이 살랑살랑 떨어지는 배경 효과 생성
+        function createFallingLeaves() {
+            const container = document.getElementById('leaves-container');
+            const items = ['🍂', '🍁', '🌸', '🍃'];
+            
+            for (let i = 0; i < 14; i++) {
+                const leaf = document.createElement('div');
+                leaf.className = 'leaf text-2xl sm:text-3xl';
+                leaf.textContent = items[i % items.length];
+                leaf.style.left = `${Math.random() * 100}vw`;
+                leaf.style.animationDuration = `${7 + Math.random() * 8}s`;
+                leaf.style.animationDelay = `${Math.random() * 6}s`;
+                container.appendChild(leaf);
+            }
+        }
+
+        // 초기 실행
+        window.onload = () => {
+            updateDisplay();
+            createFallingLeaves();
+        };
+    </script>
+</body>
+</html>
